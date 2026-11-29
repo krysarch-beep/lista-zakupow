@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lista zakupów</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f2f2f2;
+    color: #000;
+    display: flex;
+    justify-content: center;
+    padding: 48px 16px;
+  }
+  .app {
+    width: 100%;
+    max-width: 720px;
+    background: #fff;
+    border: 2px solid #000;
+    padding: 28px;
+    height: fit-content;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  h1 { margin: 0; font-size: 1.6rem; }
+  .print-date { display: none; }
+  form { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 1rem;
+    border: 2px solid #000;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+  }
+  input[type="text"]:focus { outline: 2px solid #000; outline-offset: 2px; }
+  input[type="checkbox"] { accent-color: #000; width: 18px; height: 18px; }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: 2px solid #000;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+  }
+  .add, .export {
+    padding: 10px 18px;
+    font-weight: 600;
+  }
+  .add { background: #000; color: #fff; }
+  .add:hover { background: #333; }
+  .export:hover { background: #000; color: #fff; }
+  .export:disabled { opacity: .35; cursor: not-allowed; background: #fff; color: #000; }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 20px 0 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 4px;
+    border-bottom: 1px solid #000;
+    min-width: 0;
+  }
+  li span { flex: 1; word-break: break-word; }
+  li.done span { text-decoration: line-through; color: #888; }
+  .remove {
+    border: none;
+    font-size: 1.1rem;
+    padding: 2px 8px;
+  }
+  .remove:hover { background: #000; color: #fff; }
+  .empty { color: #666; text-align: center; margin-top: 20px; }
+  .counter { margin-top: 14px; font-size: .9rem; color: #444; }
+
+  @media (max-width: 520px) {
+    ul { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- Wydruk / PDF A4 ---------- */
+  @page { size: A4 portrait; margin: 18mm; }
+  @media print {
+    body { background: #fff; padding: 0; display: block; }
+    .app { max-width: none; border: none; padding: 0; }
+    form, .export, .remove, .empty { display: none !important; }
+    .header { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { font-size: 20pt; }
+    .print-date { display: block; font-size: 10pt; }
+    ul { grid-template-columns: 1fr 1fr; column-gap: 12mm; margin-top: 0; }
+    li { break-inside: avoid; padding: 6px 0; font-size: 12pt; }
+    input[type="checkbox"] {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .counter { font-size: 10pt; }
+  }
+</style>
+</head>
+<body>
+  <main class="app">
+    <div class="header">
+      <h1>Lista zakupów</h1>
+      <button type="button" class="export" id="export" title="Zapisz jako PDF (A4)">Eksportuj do PDF</button>
+      <span class="print-date" id="printDate"></span>
+    </div>
+    <form id="form">
+      <input type="text" id="input" placeholder="Wpisz produkt…" autocomplete="off" autofocus>
+      <button type="submit" class="add">Dodaj</button>
+    </form>
+    <ul id="list"></ul>
+    <p class="empty" id="empty">Lista jest pusta.</p>
+    <p class="counter" id="counter"></p>
+  </main>
+
+<script>
+  const STORAGE_KEY = 'lista-zakupow';
+  const form = document.getElementById('form');
+  const input = document.getElementById('input');
+  const list = document.getElementById('list');
+  const empty = document.getElementById('empty');
+  const counter = document.getElementById('counter');
+  const exportBtn = document.getElementById('export');
+  const printDate = document.getElementById('printDate');
+
+  let items = [];
+  try {
+    items = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  } catch (e) { /* localStorage niedostępny – lista tylko w pamięci */ }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) { /* ignoruj */ }
+  }
+
+  function render() {
+    list.innerHTML = '';
+    items.forEach((item, i) => {
+      const li = document.createElement('li');
+      if (item.done) li.classList.add('done');
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = item.done;
+      checkbox.addEventListener('change', () => {
+        items[i].done = checkbox.checked;
+        save(); render();
+      });
+
+      const text = document.createElement('span');
+      text.textContent = item.name;
+
+      const remove = document.createElement('button');
+      remove.className = 'remove';
+      remove.title = 'Usuń';
+      remove.textContent = '✕';
+      remove.addEventListener('click', () => {
+        items.splice(i, 1);
+        save(); render();
+      });
+
+      li.append(checkbox, text, remove);
+      list.appendChild(li);
+    });
+
+    empty.style.display = items.length ? 'none' : 'block';
+    exportBtn.disabled = !items.length;
+    const left = items.filter(x => !x.done).length;
+    counter.textContent = items.length ? `Do kupienia: ${left} z ${items.length}` : '';
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    items.push({ name, done: false });
+    input.value = '';
+    input.focus();
+    save(); render();
+  });
+
+  // Eksport: okno drukowania przeglądarki z układem A4 -> „Zapisz jako PDF”
+  exportBtn.addEventListener('click', () => {
+    printDate.textContent = new Date().toLocaleDateString('pl-PL');
+    const oldTitle = document.title;
+    document.title = 'Lista zakupów ' + new Date().toISOString().slice(0, 10);
+    window.print();
+    document.title = oldTitle;
+  });
+
+  render();
+</script>
+</body>
+</html>
